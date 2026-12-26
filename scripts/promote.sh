@@ -13,6 +13,9 @@
 # a `branch` (method `fast-forward` or `merge`) or a `tag` pattern, such as
 # `v{version}` or `v{version}-rc.{n}`.
 #
+# A tag environment without `{n}` can list `aliases`, such as `v{major}`: tags
+# moved to each release that is the latest of its major (or minor) version.
+#
 # For tags, <version> is `X.Y.Z`, or `patch` (default), `minor` or `major` to
 # take the next one after the latest release.
 
@@ -234,9 +237,35 @@ apply_branch() {
 	fi
 }
 
+# Aliases to move to VERSION, one per line
+list_aliases() {
+	local pattern alias major minor latest
+	[[ ${TARGET_TAG} != *'{n}'* ]] || return 0
+	IFS=. read -r major minor _ <<<"${VERSION}"
+
+	config ".environments[${INDEX}].aliases // [] | .[]" | while read -r pattern; do
+		alias=${pattern//'{major}'/${major}}
+		alias=${alias//'{minor}'/${minor}}
+		# Highest release sharing this alias, counting the new one
+		latest=$({
+			list_tags "${TARGET_TAG}" | awk '{print $1}'
+			echo "${VERSION}"
+		} | awk -F . -v major="${major}" -v minor="${minor}" -v pattern="${pattern}" \
+			'$1 == major && (index(pattern, "{minor}") == 0 || $2 == minor)' | sort -V | tail -n 1)
+		[ "${latest}" != "${VERSION}" ] || echo "${alias}"
+	done
+}
+
 apply_tag() {
-	git tag --annotate --message "Promote ${SOURCE_NAME} to ${ENVIRONMENT}" "${TAG}" "${SHA}"
-	git push "${REMOTE}" "refs/tags/${TAG}"
+	local alias message="Promote ${SOURCE_NAME} to ${ENVIRONMENT}"
+	local refs=("refs/tags/${TAG}")
+
+	git tag --annotate --message "${message}" "${TAG}" "${SHA}"
+	for alias in ${ALIASES}; do
+		git tag --force --annotate --message "${message} (${TAG})" "${alias}" "${SHA}"
+		refs+=("+refs/tags/${alias}") # Aliases move, so they are forced
+	done
+	git push --atomic "${REMOTE}" "${refs[@]}"
 }
 
 main() {
@@ -259,8 +288,10 @@ main() {
 	resolve "${ENVIRONMENT}" "${commit}"
 	VERSION=''
 	TAG=''
+	ALIASES=''
 	if [ "${METHOD}" = 'tag' ]; then
 		check_tag "${version}"
+		ALIASES=$(list_aliases)
 	else
 		[ -z "${version}" ] || die "A version only applies to tag environments"
 		check_branch
@@ -276,6 +307,7 @@ main() {
 			echo 'Nothing to promote, already up to date.'
 		else
 			echo "${CHANGES}"
+			[ -z "${ALIASES}" ] || printf '\nAlso moves: %s\n' "${ALIASES//$'\n'/ }"
 		fi
 	} >&2
 

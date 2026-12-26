@@ -38,7 +38,7 @@ setup() {
 promote() {
 	"${PROMOTE}" apply "$@" >/dev/null 2>&1 || fail "apply $*"
 	git checkout --quiet dev
-	git fetch --quiet --tags origin
+	git fetch --quiet --tags --force origin
 }
 
 refuses() {
@@ -132,5 +132,22 @@ setup '{"source": {"name": "dev", "branch": "dev"}, "environments": [{"name": "r
 promote release
 promote release # Already released
 [ "$(git tag --list | wc -l)" -eq 1 ] || fail 'the same commit should not be released twice'
+
+echo 'aliases'
+setup '{"source": {"name": "dev", "branch": "dev"},
+	"environments": [{"name": "release", "tag": "v{version}", "aliases": ["v{major}"]}]}'
+promote release --version 1.0.0
+first=$(git rev-parse HEAD)
+[ "$(remote_rev v1)" = "${first}" ] || fail 'alias should be created'
+commit 'second'
+promote release --version minor
+[ "$(remote_rev v1)" = "$(remote_rev v1.1.0)" ] || fail 'alias should move'
+commit 'third'
+promote release --version major
+[ "$(remote_rev v2)" = "$(remote_rev dev)" ] || fail 'new major alias'
+[ "$(remote_rev v1)" = "$(remote_rev v1.1.0)" ] || fail 'previous major alias should stay'
+commit 'fourth'
+promote release --version 1.0.1 # Older line than 1.1.0
+[ "$(remote_rev v1)" = "$(remote_rev v1.1.0)" ] || fail 'alias should not move back'
 
 echo 'OK'
