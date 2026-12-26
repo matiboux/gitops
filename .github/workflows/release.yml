@@ -1,0 +1,75 @@
+# Release `main` as vX.Y.Z and move vX, using the actions of this repository
+name: Release
+
+run-name: Release ${{ inputs.version || 'patch' }}${{ inputs.dry_run && ' (dry run)' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'X.Y.Z, patch, minor or major (default: patch)'
+        required: false
+        type: string
+      commit:
+        description: 'Commit to release (default: latest of main)'
+        required: false
+        type: string
+      dry_run:
+        description: Only show what would be released
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+
+  plan:
+    name: Plan
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      version: ${{ steps.plan.outputs.version }}
+      up-to-date: ${{ steps.plan.outputs.up-to-date }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - id: plan
+        uses: ./plan
+        with:
+          environment: release
+          commit: ${{ inputs.commit }}
+          version: ${{ inputs.version }}
+
+  check:
+    name: Check
+    needs: plan
+    if: needs.plan.outputs.up-to-date == 'false' && !inputs.dry_run
+    uses: ./.github/workflows/check.yml
+    with:
+      ref: ${{ needs.plan.outputs.sha }}
+
+  release:
+    name: Release
+    needs: [ plan, check ]
+    if: needs.plan.outputs.up-to-date == 'false' && !inputs.dry_run
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - uses: ./promote
+        with:
+          environment: release
+          sha: ${{ needs.plan.outputs.sha }}
+          version: ${{ needs.plan.outputs.version }}
+          # No branch to protect and no deployment to trigger
+          use-workflow-token: 'true'

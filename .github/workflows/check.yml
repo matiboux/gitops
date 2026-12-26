@@ -5,6 +5,12 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to check
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -23,6 +29,8 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Lint shell scripts
         run: shellcheck --severity=warning scripts/*.sh tests/*.sh
@@ -32,3 +40,6 @@ jobs:
 
       - name: Test role check
         run: bash tests/check_role.sh
+
+      - name: Test merge script
+        run: bash tests/check_merge.sh

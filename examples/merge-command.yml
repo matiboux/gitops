@@ -1,0 +1,35 @@
+# Copy to .github/workflows/merge-command.yml in your repository.
+# Admins and maintainers can then comment `/merge` on a pull request.
+name: Merge command
+
+on:
+  issue_comment:
+    types: [ created ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-command-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+
+  merge:
+    name: Merge
+    if: github.event.issue.pull_request && github.event.comment.body == '/merge'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    # Gives access to the app credentials
+    environment:
+      name: promotion
+      deployment: false
+    steps:
+      - uses: matiboux/gitops/merge@v1
+        with:
+          app-client-id: ${{ vars.PROMOTION_APP_CLIENT_ID }}
+          app-private-key: ${{ secrets.PROMOTION_APP_PRIVATE_KEY }}

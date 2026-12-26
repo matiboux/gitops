@@ -1,5 +1,5 @@
 name: Promote
-description: Move an environment to a planned commit, as a GitHub App allowed to bypass branch rules
+description: Move an environment to a planned commit
 
 inputs:
   environment:
@@ -16,10 +16,15 @@ inputs:
     default: .github/promotion.json
   app-client-id:
     description: Client ID of the GitHub App
-    required: true
+    default: ''
   app-private-key:
     description: Private key of the GitHub App
-    required: true
+    default: ''
+  use-workflow-token:
+    description: >-
+      'true' to push with the workflow token instead of an app. It cannot bypass
+      branch rules, and its pushes do not trigger other workflows.
+    default: 'false'
 
 runs:
   using: composite
@@ -27,6 +32,7 @@ runs:
 
     - name: Create app token
       id: app
+      if: inputs.use-workflow-token != 'true'
       uses: actions/create-github-app-token@v3
       with:
         client-id: ${{ inputs.app-client-id }}
@@ -39,7 +45,7 @@ runs:
       uses: actions/checkout@v7
       with:
         fetch-depth: 0
-        token: ${{ steps.app.outputs.token }}
+        token: ${{ steps.app.outputs.token || github.token }}
 
     # Checked again here: re-running a failed job does not re-run the plan
     - name: Check permissions

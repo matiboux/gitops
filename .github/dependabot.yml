@@ -7,6 +7,7 @@ updates:
       - /
       - /plan
       - /promote
+      - /merge
     schedule:
       interval: weekly
     groups:

@@ -1,0 +1,7 @@
+{
+  "source": { "name": "main", "branch": "main" },
+  "allowedRoles": ["admin", "maintain"],
+  "environments": [
+    { "name": "release", "tag": "v{version}", "aliases": ["v{major}"] }
+  ]
+}

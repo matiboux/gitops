@@ -1,0 +1,94 @@
+name: Merge pull request
+description: Merge a pull request when an allowed user comments on it, then reply with the result
+
+inputs:
+  config:
+    description: Path of the promotion config in the calling repository
+    default: .github/promotion.json
+  app-client-id:
+    description: Client ID of the GitHub App
+    default: ''
+  app-private-key:
+    description: Private key of the GitHub App
+    default: ''
+  use-workflow-token:
+    description: >-
+      'true' to merge with the workflow token instead of an app. The merge then
+      does not trigger other workflows, such as deployments.
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+
+    - name: Require a pull request comment
+      if: github.event_name != 'issue_comment' || !github.event.issue.pull_request
+      shell: bash
+      run: |
+        echo '::error::This action only runs on pull request comments'
+        exit 1
+
+    # The default branch, never the one of the pull request
+    - name: Checkout
+      uses: actions/checkout@v7
+
+    - name: Merge
+      id: merge
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        AUTHOR: ${{ github.event.comment.user.login }}
+        TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        PROMOTION_CONFIG: ${{ inputs.config }}
+      run: |
+        # Both the author of the comment and whoever (re)runs the workflow
+        for actor in "${AUTHOR}" "${TRIGGERING_ACTOR}"; do
+          ACTOR="${actor}" bash "${GITHUB_ACTION_PATH}/../scripts/check_role.sh"
+        done
+        echo "allowed=true" >> "${GITHUB_OUTPUT}"
+
+    - name: Create app token
+      id: app
+      if: inputs.use-workflow-token != 'true'
+      uses: actions/create-github-app-token@v3
+      with:
+        client-id: ${{ inputs.app-client-id }}
+        private-key: ${{ inputs.app-private-key }}
+        permission-contents: write
+        # Needed when the pull request changes workflow files
+        permission-workflows: write
+
+    - name: Merge pull request
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        MERGE_TOKEN: ${{ steps.app.outputs.token || github.token }}
+        PR_NUMBER: ${{ github.event.issue.number }}
+        PROMOTION_CONFIG: ${{ inputs.config }}
+      run: |
+        status=0
+        bash "${GITHUB_ACTION_PATH}/../scripts/merge.sh" > "${RUNNER_TEMP}/result.md" || status=$?
+        cat "${RUNNER_TEMP}/result.md"
+        exit "${status}"
+
+    - name: Reply with the result
+      if: always()
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ALLOWED: ${{ steps.merge.outputs.allowed }}
+        PR_NUMBER: ${{ github.event.issue.number }}
+        COMMENT_ID: ${{ github.event.comment.id }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        JOB_STATUS: ${{ job.status }}
+      run: |
+        reaction='-1'
+        [ "${JOB_STATUS}" != 'success' ] || reaction='+1'
+        gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${COMMENT_ID}/reactions" -f content="${reaction}" > /dev/null
+
+        # No reply to users who are not allowed, to keep them from adding noise
+        [ "${ALLOWED}" = 'true' ] || exit 0
+
+        result="$(cat "${RUNNER_TEMP}/result.md" 2> /dev/null || true)"
+        gh pr comment "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" \
+          --body "${result:-Not merged: see the [workflow run](${RUN_URL}).}"
