@@ -1,11 +1,12 @@
 # Matiboux Gitops
 
-GitHub actions to promote a commit from one environment to the next (for example `dev`, `staging`, `production`) from a "Run workflow" button.
+GitHub actions to promote a commit from one environment to the next (for example `dev`, `staging`, `production`) from a "Run workflow" button, and optionally to merge pull requests from a comment.
 
 | Action | Does |
 | :----- | :--- |
 | `matiboux/gitops/plan@v1` | Checks the user's role and lists what would be promoted. Changes nothing. |
 | `matiboux/gitops/promote@v1` | Moves the environment's branch, or creates its tag. |
+| `matiboux/gitops/merge@v1` | Optional: merges a pull request on a `/merge` comment. |
 
 Your own checks run between the two, on the exact commit being promoted.
 
@@ -52,7 +53,29 @@ For tag releases:
 ]
 ```
 
+An environment without `{n}` can also list `aliases`, such as `"v{major}"`: tags moved to each release that is the latest of its major version.
+
 `{version}` is `X.Y.Z` and `{n}` the release candidate number. The version input accepts `X.Y.Z`, or `patch` (default), `minor` or `major` to take the next one after the latest release. GitHub releases are not created.
+
+
+## Without an app
+
+Set `use-workflow-token: 'true'` on `promote` or `merge` and give the job `contents: write`. Use it only when no branch rule blocks the push and nothing has to be triggered by it, as for tag releases without deployment.
+
+
+## Merge command
+
+Optional. Copy [`examples/merge-command.yml`](examples/merge-command.yml) to `.github/workflows/merge-command.yml` and do the setup above. Admins and maintainers (`allowedRoles`) can then comment `/merge` on a pull request.
+
+- From the default branch or an environment branch (promotion, synchronization): merge commit.
+- From any other branch: squash merge, or merge commit if squash is disabled.
+
+The pull request must be ready to merge: approved as the rules require, checks passing, no conflict. The command never uses the app's bypass to skip these.
+
+
+## Releases of this repository
+
+Run the [Release workflow](.github/workflows/release.yml). It tags `main` as `vX.Y.Z` and moves `vX` to it. Use `@v1` to get fixes and features, or `@v1.0.0` to stay on a version.
 
 
 ## Hotfixes
@@ -65,4 +88,5 @@ Merge the fix in the source branch and promote it. If the source branch has chan
 ```sh
 bash tests/check_promotion.sh
 bash tests/check_role.sh
+bash tests/check_merge.sh
 ```
