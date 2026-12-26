@@ -150,6 +150,20 @@ commit 'fourth'
 promote release --version 1.0.1 # Older line than 1.1.0
 [ "$(remote_rev v1)" = "$(remote_rev v1.1.0)" ] || fail 'alias should not move back'
 
+echo 'minor aliases'
+setup '{"source": {"name": "dev", "branch": "dev"},
+	"environments": [{"name": "release", "tag": "v{version}", "aliases": ["v{major}", "v{major}.{minor}"]}]}'
+promote release --version 1.0.0
+[ "$(remote_rev v1.0)" = "$(remote_rev dev)" ] || fail 'minor alias should be created'
+commit 'second'
+promote release # Patch
+[ "$(remote_rev v1.0)" = "$(remote_rev v1.0.1)" ] || fail 'minor alias should move'
+commit 'third'
+promote release --version minor
+[ "$(remote_rev v1.1)" = "$(remote_rev dev)" ] || fail 'new minor alias'
+[ "$(remote_rev v1)" = "$(remote_rev v1.1.0)" ] || fail 'major alias should move'
+[ "$(remote_rev v1.0)" = "$(remote_rev v1.0.1)" ] || fail 'previous minor alias should stay'
+
 echo 'summary'
 setup "$(branches fast-forward)"
 promote staging
