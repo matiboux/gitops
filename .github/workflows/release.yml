@@ -1,4 +1,4 @@
-# Release `main` as vX.Y.Z and move vX, using the actions of this repository
+# Release `main` as vX.Y.Z and move vX and vX.Y, using the actions of this repository
 name: Release
 
 run-name: Release ${{ inputs.version || 'patch' }}${{ inputs.dry_run && ' (dry run)' || '' }}

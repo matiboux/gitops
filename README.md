@@ -53,7 +53,7 @@ For tag releases:
 ]
 ```
 
-An environment without `{n}` can also list `aliases`, such as `"v{major}"`: tags moved to each release that is the latest of its major version.
+An environment without `{n}` can also list `aliases`, such as `"v{major}"`: tags moved to each release that is the latest of its major version. With `"v{major}.{minor}"`, the latest of its minor version.
 
 `{version}` is `X.Y.Z` and `{n}` the release candidate number. The version input accepts `X.Y.Z`, or `patch` (default), `minor` or `major` to take the next one after the latest release. GitHub releases are not created.
 
@@ -75,7 +75,7 @@ The pull request must be ready to merge: approved as the rules require, checks p
 
 ## Releases of this repository
 
-Run the [Release workflow](.github/workflows/release.yml). It tags `main` as `vX.Y.Z` and moves `vX` to it. Use `@v1` to get fixes and features, or `@v1.0.0` to stay on a version.
+Run the [Release workflow](.github/workflows/release.yml). It tags `main` as `vX.Y.Z` and moves `vX` and `vX.Y` to it. Use `@v1` to get fixes and features, `@v1.2` to get fixes only, or `@v1.2.0` to stay on a version.
 
 
 ## Hotfixes
