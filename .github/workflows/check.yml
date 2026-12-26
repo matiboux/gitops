@@ -40,3 +40,6 @@ jobs:
 
       - name: Test role check
         run: bash tests/check_role.sh
+
+      - name: Test merge script
+        run: bash tests/check_merge.sh
