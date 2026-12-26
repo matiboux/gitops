@@ -25,10 +25,10 @@ Your own checks run between the two, on the exact commit being promoted.
 Once per repository, by an admin:
 
 1. Create a GitHub App, without webhook, with repository permissions "Contents" and "Workflows" set to "Read and write". Install it on the repository and generate a private key. One app can serve several repositories.
-2. In the ruleset protecting the environment branches, add the app to the bypass list with "Always allow".
+2. Protect the environment branches with two rulesets: one that blocks deletions and force pushes, without the app in its bypass list, and one that requires pull requests, where the app is in the bypass list with "Always allow".
 3. Create a GitHub environment named `promotion`, restrict its deployment branches to the default branch, and add the variable `PROMOTION_APP_CLIENT_ID` and the secret `PROMOTION_APP_PRIVATE_KEY`.
 
-The app skips every rule of that ruleset, and the restriction of step 3 is what keeps other branches from using its key.
+The app skips every rule of the second ruleset, and the restriction of step 3 is what keeps other branches from using its key. If the app could bypass the deletion rule, a merge made with it would delete the source branch when the repository deletes merged branches.
 
 The environment branches must be part of the history of the source branch. If they have their own merge commits, first merge them back into the source branch with a merge commit.
 

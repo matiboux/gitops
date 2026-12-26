@@ -44,7 +44,7 @@ case "${status}" in
 	*) refuse "GitHub reports it as not ready to merge (${status}). Check conflicts, checks, reviews and unresolved conversations." ;;
 esac
 
-repo="$(gh repo view "${GITHUB_REPOSITORY}" --json defaultBranchRef,squashMergeAllowed,mergeCommitAllowed)"
+repo="$(gh repo view "${GITHUB_REPOSITORY}" --json defaultBranchRef,squashMergeAllowed,mergeCommitAllowed,deleteBranchOnMerge)"
 branches="$({
 	jq -r '.defaultBranchRef.name' <<<"${repo}"
 	jq -r '.source.branch, (.environments[].branch // empty)' "${CONFIG}"
@@ -70,4 +70,25 @@ if ! error="$(GH_TOKEN="${MERGE_TOKEN:-${GH_TOKEN}}" gh api --method PUT \
 	refuse "${error}"
 fi
 
-echo "Merged \`${head}\` with method \`${method}\`."
+result="Merged \`${head}\` with method \`${method}\`."
+
+# GitHub may delete the merged branch, and an app bypassing the deletion rule
+# lets it happen. Environment branches must stay, so restore them.
+if [ "$(pr_field .isCrossRepository)" = 'false' ] && grep -qxF -- "${head}" <<<"${branches}" &&
+	[ "$(jq -r .deleteBranchOnMerge <<<"${repo}")" = 'true' ]; then
+	for _ in 1 2 3 4; do
+		sleep "${RETRY_DELAY}" # The deletion is not immediate
+		if ! gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${head}" >/dev/null 2>&1; then
+			# With the workflow token, so that restoring does not deploy again
+			if gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+				-f ref="refs/heads/${head}" -f sha="$(pr_field .headRefOid)" >/dev/null; then
+				result="${result} Restored \`${head}\`, deleted after the merge: the app should not bypass the deletion rule."
+			else
+				refuse "merged, but \`${head}\` was deleted and could not be restored at $(pr_field .headRefOid)."
+			fi
+			break
+		fi
+	done
+fi
+
+echo "${result}"

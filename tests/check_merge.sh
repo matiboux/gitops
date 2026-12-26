@@ -12,7 +12,10 @@ cat >"${TMP}/gh" <<'SH'
 case "$1" in
 	pr) echo "${FAKE_PR}" ;;
 	repo) echo "${FAKE_REPO}" ;;
-	api) echo "$* token=${GH_TOKEN}" >>"${FAKE_CALLS}" ;;
+	api)
+		echo "$* token=${GH_TOKEN}" >>"${FAKE_CALLS}"
+		case "$2" in */git/ref/heads/*) exit "${FAKE_REF_STATUS:-0}" ;; esac
+		;;
 esac
 SH
 chmod +x "${TMP}/gh"
@@ -57,6 +60,19 @@ merges_with squash '{headRefName: "dev", isCrossRepository: true}'
 merges_with merge '{}' '{squashMergeAllowed: false}'
 refuses '{headRefName: "dev"}' '{mergeCommitAllowed: false}'
 refuses '{}' '{squashMergeAllowed: false, mergeCommitAllowed: false}'
+
+echo 'deleted branches'
+restored() {
+	grep -q 'git/refs -f ref=refs/heads/main -f sha=abc token=read' "${FAKE_CALLS}"
+}
+export FAKE_REF_STATUS=1 # The branch is gone after the merge
+run '{headRefName: "main"}' '{deleteBranchOnMerge: true}' || fail 'should merge'
+restored || fail 'environment branch should be restored'
+run '{}' '{deleteBranchOnMerge: true}' || fail 'should merge'
+if grep -q 'git/ref' "${FAKE_CALLS}"; then fail 'feature branch should stay deleted'; fi
+export FAKE_REF_STATUS=0
+run '{headRefName: "main"}' '{deleteBranchOnMerge: true}' || fail 'should merge'
+if restored; then fail 'existing branch should not be created'; fi
 
 echo 'refusals'
 refuses '{state: "MERGED"}'
