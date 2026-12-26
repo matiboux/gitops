@@ -1,0 +1,15 @@
+version: 2
+
+updates:
+
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /plan
+      - /promote
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - '*'
