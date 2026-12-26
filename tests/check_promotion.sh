@@ -150,4 +150,13 @@ commit 'fourth'
 promote release --version 1.0.1 # Older line than 1.1.0
 [ "$(remote_rev v1)" = "$(remote_rev v1.1.0)" ] || fail 'alias should not move back'
 
+echo 'summary'
+setup "$(branches fast-forward)"
+promote staging
+commit 'Add feature (#12)'
+summary=$(GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=owner/repo \
+	"${PROMOTE}" plan staging 2>&1 >/dev/null)
+line="- \`$(git rev-parse --short HEAD)\` Add feature ([#12](https://github.com/owner/repo/pull/12))"
+grep -qxF -- "${line}" <<<"${summary}" || fail "unexpected summary: ${summary}"
+
 echo 'OK'
