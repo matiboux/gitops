@@ -1,0 +1,85 @@
+# Copy to .github/workflows/promote.yml in your repository
+name: Promote
+
+run-name: Promote to ${{ inputs.environment }}${{ inputs.dry_run && ' (dry run)' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to promote to
+        required: true
+        type: choice
+        options: # Same names as in .github/promotion.json
+          - staging
+          - production
+      commit:
+        description: 'Commit to promote (default: latest of the previous environment)'
+        required: false
+        type: string
+      version:
+        description: 'Tag environments only: X.Y.Z, patch, minor or major (default: patch)'
+        required: false
+        type: string
+      dry_run:
+        description: Only show what would be promoted
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Run one promotion at a time, without interrupting it
+concurrency:
+  group: promotion
+  cancel-in-progress: false
+
+jobs:
+
+  plan:
+    name: Plan
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      version: ${{ steps.plan.outputs.version }}
+      up-to-date: ${{ steps.plan.outputs.up-to-date }}
+    steps:
+      - id: plan
+        uses: matiboux/gitops/plan@v1
+        with:
+          environment: ${{ inputs.environment }}
+          commit: ${{ inputs.commit }}
+          version: ${{ inputs.version }}
+
+  # Your own checks, on the commit to promote. Remove if you have none.
+  check:
+    name: Check
+    needs: plan
+    if: needs.plan.outputs.up-to-date == 'false' && !inputs.dry_run
+    uses: ./.github/workflows/check.yml # Must accept a `ref` input
+    with:
+      ref: ${{ needs.plan.outputs.sha }}
+
+  promote:
+    name: Promote
+    needs: [ plan, check ]
+    # Also run if the checks were skipped because they are disabled
+    if: |
+      !failure() && !cancelled() && !inputs.dry_run &&
+      needs.plan.outputs.up-to-date == 'false'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    # Gives access to the app credentials
+    environment:
+      name: promotion
+      deployment: false
+    steps:
+      - uses: matiboux/gitops/promote@v1
+        with:
+          environment: ${{ inputs.environment }}
+          sha: ${{ needs.plan.outputs.sha }}
+          version: ${{ needs.plan.outputs.version }}
+          app-client-id: ${{ vars.PROMOTION_APP_CLIENT_ID }}
+          app-private-key: ${{ secrets.PROMOTION_APP_PRIVATE_KEY }}

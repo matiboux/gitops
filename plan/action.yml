@@ -1,0 +1,68 @@
+name: Plan promotion
+description: Check permissions and list what a promotion would ship, without changing anything
+
+inputs:
+  environment:
+    description: Environment to promote to
+    required: true
+  commit:
+    description: Commit to promote (default, latest of the previous environment)
+    default: ''
+  version:
+    description: 'Tag environments only: X.Y.Z, patch, minor or major'
+    default: ''
+  config:
+    description: Path of the promotion config in the calling repository
+    default: .github/promotion.json
+
+outputs:
+  sha:
+    description: Commit to promote
+    value: ${{ steps.plan.outputs.sha }}
+  version:
+    description: Version to tag, empty for branch environments
+    value: ${{ steps.plan.outputs.version }}
+  up-to-date:
+    description: "'true' if there is nothing to promote"
+    value: ${{ steps.plan.outputs.up_to_date }}
+
+runs:
+  using: composite
+  steps:
+
+    - name: Require the default branch
+      if: github.ref_name != github.event.repository.default_branch
+      shell: bash
+      env:
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: |
+        echo "::error::Run this workflow from the '${DEFAULT_BRANCH}' branch"
+        exit 1
+
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        # All branches and tags are needed to compare environments
+        fetch-depth: 0
+
+    - name: Check permissions
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ACTOR: ${{ github.triggering_actor }}
+        PROMOTION_CONFIG: ${{ inputs.config }}
+      run: bash "${GITHUB_ACTION_PATH}/../scripts/check_role.sh"
+
+    - name: Plan promotion
+      id: plan
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        COMMIT: ${{ inputs.commit }}
+        VERSION: ${{ inputs.version }}
+        PROMOTION_CONFIG: ${{ inputs.config }}
+      run: |
+        bash "${GITHUB_ACTION_PATH}/../scripts/promote.sh" plan "${ENVIRONMENT}" \
+          --commit "${COMMIT}" --version "${VERSION}" \
+          > "${RUNNER_TEMP}/plan.env" 2> >(tee -a "${GITHUB_STEP_SUMMARY}" >&2)
+        cat "${RUNNER_TEMP}/plan.env" >> "${GITHUB_OUTPUT}"

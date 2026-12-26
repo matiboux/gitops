@@ -1,0 +1,68 @@
+name: Promote
+description: Move an environment to a planned commit, as a GitHub App allowed to bypass branch rules
+
+inputs:
+  environment:
+    description: Environment to promote to
+    required: true
+  sha:
+    description: Commit to promote, from the plan action
+    required: true
+  version:
+    description: Version to tag, from the plan action
+    default: ''
+  config:
+    description: Path of the promotion config in the calling repository
+    default: .github/promotion.json
+  app-client-id:
+    description: Client ID of the GitHub App
+    required: true
+  app-private-key:
+    description: Private key of the GitHub App
+    required: true
+
+runs:
+  using: composite
+  steps:
+
+    - name: Create app token
+      id: app
+      uses: actions/create-github-app-token@v3
+      with:
+        client-id: ${{ inputs.app-client-id }}
+        private-key: ${{ inputs.app-private-key }}
+        permission-contents: write
+        # Needed when promoted commits change workflow files
+        permission-workflows: write
+
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+        token: ${{ steps.app.outputs.token }}
+
+    # Checked again here: re-running a failed job does not re-run the plan
+    - name: Check permissions
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ACTOR: ${{ github.triggering_actor }}
+        PROMOTION_CONFIG: ${{ inputs.config }}
+      run: bash "${GITHUB_ACTION_PATH}/../scripts/check_role.sh"
+
+    - name: Promote
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        SHA: ${{ inputs.sha }}
+        VERSION: ${{ inputs.version }}
+        PROMOTION_CONFIG: ${{ inputs.config }}
+        GIT_AUTHOR_NAME: github-actions[bot]
+        GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        GIT_COMMITTER_NAME: github-actions[bot]
+        GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      run: |
+        # Without a commit, the script would take the latest one, not the checked one
+        [ -n "${SHA}" ] || { echo '::error::Input sha is empty'; exit 1; }
+        bash "${GITHUB_ACTION_PATH}/../scripts/promote.sh" apply "${ENVIRONMENT}" \
+          --commit "${SHA}" --version "${VERSION}"
