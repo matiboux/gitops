@@ -141,7 +141,7 @@ check_branch() {
 	UP_TO_DATE='false'
 
 	if ! head=$(branch_head "${TARGET_BRANCH}"); then
-		CHANGES="(new branch '${TARGET_BRANCH}')"
+		CHANGES="(new branch \`${TARGET_BRANCH}\`)"
 		return
 	fi
 
@@ -236,7 +236,7 @@ check_tag() {
 	if [ -n "${latest}" ]; then
 		CHANGES=$(list_changes "${latest##* }..${SHA}")
 	else
-		CHANGES="(first '${TARGET_TAG}' tag)"
+		CHANGES="(first \`${TARGET_TAG}\` tag)"
 	fi
 }
 
@@ -315,13 +315,14 @@ main() {
 	{
 		echo "## Promote ${SOURCE_NAME} to ${ENVIRONMENT}"
 		echo
-		echo "Commit \`${SHA}\` to \`${target}\` (${METHOD})"
+		echo "Commit \`$(git rev-parse --short "${SHA}")\` to \`${target}\` (${METHOD})"
 		echo
 		if [ "${UP_TO_DATE}" = 'true' ]; then
 			echo 'Nothing to promote, already up to date.'
 		else
-			echo "${CHANGES}"
-			[ -z "${ALIASES}" ] || printf '\nAlso moves: %s\n' "${ALIASES//$'\n'/ }"
+			echo "${CHANGES:-(no commits to list)}"
+			# Each alias as code, separated by commas
+			[ -z "${ALIASES}" ] || printf '\nAlso moves: %s\n' "$(sed 's/.*/`&`/' <<<"${ALIASES}" | paste -sd , | sed 's/,/, /g')"
 		fi
 	} >&2
 

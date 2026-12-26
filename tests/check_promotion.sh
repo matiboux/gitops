@@ -165,6 +165,13 @@ promote release --version minor
 [ "$(remote_rev v1.0)" = "$(remote_rev v1.0.1)" ] || fail 'previous minor alias should stay'
 
 echo 'summary'
+setup '{"source": {"name": "dev", "branch": "dev"},
+	"environments": [{"name": "release", "tag": "v{version}", "aliases": ["v{major}", "v{major}.{minor}"]}]}'
+summary=$("${PROMOTE}" plan release 2>&1 >/dev/null)
+for line in "Commit \`$(git rev-parse --short HEAD)\` to \`v0.1.0\` (tag)" \
+	"(first \`v{version}\` tag)" "Also moves: \`v0\`, \`v0.1\`"; do
+	grep -qxF -- "${line}" <<<"${summary}" || fail "unexpected summary: ${summary}"
+done
 setup "$(branches fast-forward)"
 promote staging
 commit 'Add feature (#12)'
