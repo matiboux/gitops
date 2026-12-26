@@ -1,0 +1,9 @@
+{
+  "source": { "name": "dev", "branch": "dev" },
+  "method": "fast-forward",
+  "allowedRoles": ["admin", "maintain"],
+  "environments": [
+    { "name": "staging", "branch": "staging" },
+    { "name": "production", "branch": "main" }
+  ]
+}
