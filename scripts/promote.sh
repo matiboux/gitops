@@ -121,6 +121,20 @@ resolve() {
 	fi
 }
 
+# Commits of a range as a Markdown list, with pull request numbers linked when
+# the repository is known (GitHub Actions)
+list_changes() {
+	local url=''
+	[ -z "${GITHUB_REPOSITORY:-}" ] ||
+		url="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY}"
+	git log --no-merges --format='- `%h` %s' "$1" |
+		if [ -n "${url}" ]; then
+			sed -E "s|\(#([0-9]+)\)|([#\1](${url}/pull/\1))|g"
+		else
+			cat
+		fi
+}
+
 # Sets CHANGES (commit list) and UP_TO_DATE for a branch target
 check_branch() {
 	local head
@@ -141,7 +155,7 @@ check_branch() {
 		die "'${TARGET_BRANCH}' has commits that ${SOURCE_NAME} does not have. Merge '${TARGET_BRANCH}' back into the source branch first (see the hotfix instructions)"
 	fi
 
-	CHANGES=$(git log --no-merges --format='- %h %s' "${head}..${SHA}")
+	CHANGES=$(list_changes "${head}..${SHA}")
 }
 
 # Sets VERSION, TAG, CHANGES and UP_TO_DATE for a tag target
@@ -220,7 +234,7 @@ check_tag() {
 
 	latest=$(list_tags "${TARGET_TAG}" | tail -n 1)
 	if [ -n "${latest}" ]; then
-		CHANGES=$(git log --no-merges --format='- %h %s' "${latest##* }..${SHA}")
+		CHANGES=$(list_changes "${latest##* }..${SHA}")
 	else
 		CHANGES="(first '${TARGET_TAG}' tag)"
 	fi
