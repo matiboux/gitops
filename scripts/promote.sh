@@ -145,6 +145,21 @@ check_branch() {
 check_tag() {
 	local requested="$1" final latest existing last_n
 	UP_TO_DATE='false'
+
+	# Without a requested version, a commit already tagged here is not tagged again
+	if [ -z "${requested}${SOURCE_VERSION}" ]; then
+		local version tagged
+		while read -r version _ tagged; do
+			if [ -n "${tagged}" ] && [ "$(git rev-parse "${tagged}^{commit}")" = "${SHA}" ]; then
+				VERSION="${version}"
+				TAG="${tagged}"
+				UP_TO_DATE='true'
+				CHANGES=''
+			fi
+		done <<<"$(list_tags "${TARGET_TAG}")"
+		[ "${UP_TO_DATE}" = 'false' ] || return 0
+	fi
+
 	final=$(config "[.environments[] | select(.tag != null) | .tag | select(contains(\"{n}\") | not)] | last // \"v{version}\"")
 
 	if [ -n "${SOURCE_VERSION}" ]; then

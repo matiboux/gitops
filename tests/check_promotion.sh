@@ -127,4 +127,10 @@ refuses staging # Lower than the open 3.0.0 pre-release
 promote staging --version 3.0.0
 [ "$(remote_rev v3.0.0-rc.2)" = "$(remote_rev dev)" ] || fail 'continued pre-release'
 
+echo 'single tag environment'
+setup '{"source": {"name": "dev", "branch": "dev"}, "environments": [{"name": "release", "tag": "v{version}"}]}'
+promote release
+promote release # Already released
+[ "$(git tag --list | wc -l)" -eq 1 ] || fail 'the same commit should not be released twice'
+
 echo 'OK'
